@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wave X — Smart Home</title>
+  <style>
+    :root{
+      --bg:#189514;--card:#e1e5ee;--accent:#06b6d4;--muted:#9aa6b2;--glass: rgba(255,255,255,0.04);
+      --radius:14px; --nav-h:72px;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto; background:linear-gradient(180deg,#071427 0%, #071827 100%);color:#e6eef3;min-height:100vh;display:flex;flex-direction:column}
+
+    /* Top bar */
+    header{padding:18px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .left{display:flex;align-items:center;gap:12px}
+    .greeting{font-size:18px;font-weight:600}
+    .sub{color:var(--muted);font-size:13px}
+    .user-bubble{background:var(--glass);padding:8px 12px;border-radius:999px;font-weight:600}
+
+    /* Notifications */
+    .notify{position:relative}
+    .bell{width:44px;height:44px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+    .badge{position:absolute;right:2px;top:2px;background:#ef4444;color:white;font-size:11px;padding:2px 6px;border-radius:999px}
+    .dropdown{position:absolute;right:0;top:56px;min-width:260px;background:var(--card);backdrop-filter: blur(6px);box-shadow:0 6px 18px rgba(2,6,23,0.7);border-radius:12px;padding:12px;display:none;z-index:50}
+    .dropdown.show{display:block}
+    .alert-item{padding:8px;border-radius:8px;margin-bottom:8px;background:rgba(255,255,255,0.02)}
+    .alert-item:last-child{margin-bottom:0}
+
+    /* Main content */
+    main{flex:1;padding:20px;max-width:1100px;margin:0 auto;width:100%}
+    .hero{display:grid;grid-template-columns:1fr;gap:18px;align-items:center}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:18px;border-radius:16px;box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+    .hero-title{font-size:22px;font-weight:700}
+    .hero-desc{color:var(--muted);margin-top:6px}
+
+    /* Features grid */
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:14px}
+    .feature{padding:14px;border-radius:12px;background:var(--glass);display:flex;align-items:center;justify-content:space-between;cursor:pointer}
+    .feature h4{margin:0;font-size:16px}
+    .feature p{margin:0;color:var(--muted);font-size:13px}
+
+    /* Floating bottom nav */
+    nav.bottom{
+      position:fixed;
+      left:0;
+      right:0;
+      bottom:0;
+      height:var(--nav-h);
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:18px 18px 0 0;
+      display:flex;
+      align-items:center;
+      justify-content:flex-start;
+      padding:8px 12px;
+      box-shadow:0 10px 30px rgba(2,6,23,0.6);
+      z-index:60;
+
+      /* Scrollable fix */
+      overflow-x:auto;
+      white-space:nowrap;
+      scrollbar-width:none; /* Firefox */
+    }
+    nav.bottom::-webkit-scrollbar{display:none} /* Chrome/Safari */
+
+    .nav-item{
+      flex:0 0 auto;   /* don’t shrink */
+      min-width:70px;  /* each button min size */
+      text-align:center;
+      padding:6px 8px;
+      border-radius:12px;
+      cursor:pointer;
+    }
+    .nav-item .icon{display:block;font-size:20px;margin-bottom:6px}
+    .nav-item.active{background:linear-gradient(90deg, rgba(6,182,212,0.12), rgba(96,165,250,0.06));backdrop-filter: blur(4px)}
+    .nav-item span{display:block;font-size:12px;color:var(--muted)}
+
+    /* Language & login */
+    .controls{display:flex;gap:10px;align-items:center}
+    .lang-select{padding:8px 10px;border-radius:10px;background:var(--glass);cursor:pointer}
+
+    /* Responsive */
+    @media(min-width:800px){
+      .hero{grid-template-columns: 1fr 360px}
+      .grid{grid-template-columns:repeat(2,1fr)}
+      nav.bottom{left:28px;right:28px;height:72px}
+    }
+
+    /* modal */
+    .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,0.6);z-index:120;display:none}
+    .modal.show{display:flex}
+    .modal .box{background:var(--card);padding:18px;border-radius:12px;width:320px}
+    .btn{padding:10px 12px;border-radius:10px;background:var(--accent);color:#042024;border:none;font-weight:700;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    a{color:inherit;text-decoration:none}
+  </style>
+</head>
+<body>
+    <header>
+    <div class="left">
+      <div>
+        <div class="greeting" id="greeting">Good Day</div>
+        <div class="sub" id="subGreeting">Welcome back</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="lang-select" id="langSelect">Language: <span id="langCode">EN</span></div>
+      <div class="user-bubble" id="userBubble">Guest</div>
+      <div class="notify">
+        <div class="bell" id="bell" title="Notifications">
+          🔔
+          <div class="badge" id="notifCount" style="display:none">0</div>
+        </div>
+        <div class="dropdown" id="notifDropdown"></div>
+      </div>
+      <div class="btn ghost" id="loginBtn">Login</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="card">
+        <div class="hero-title" id="mainTitle">Wave X — Smart Student Helper</div>
+        <div class="hero-desc" id="mainDesc">Fast tools: Soil test, Price checker, Scan documents, Weather, Profile tools — all in one mobile-first experience.</div>
+
+        <div class="grid" id="featuresGrid">
+          <!-- features injected by JS -->
+        </div>
+      </div>
+
+      <aside class="card">
+        <h3 style="margin:0 0 8px 0">Quick Actions</h3>
+        <p class="sub">Tap any button to open its page.</p>
+        <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px">
+          <button class="btn" id="scanNowBtn">Scan Now</button>
+          <button class="btn ghost" id="soilBtn">Start Soil Test</button>
+          <button class="btn ghost" id="priceBtn">Price Checker</button>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom" id="bottomNav">
+    <div class="nav-item" data-target="soil-test.html" id="navSoil">
+      <div class="icon">🧪</div>
+      <span data-key="soil">Soil Test</span>
+    </div>
+    <div class="nav-item" data-target="profile.html" id="navProfile">
+      <div class="icon">👤</div>
+      <span data-key="profile">Profile</span>
+    </div>
+    <div class="nav-item" data-target="price-checker.html" id="navPrice">
+      <div class="icon">💲</div>
+      <span data-key="price">Price Checker</span>
+    </div>
+    <div class="nav-item" data-target="scan.html" id="navScan">
+      <div class="icon">📷</div>
+      <span data-key="scan">Scan Now</span>
+    </div>
+    <div class="nav-item" data-target="weather.html" id="navWeather">
+      <div class="icon">☀️</div>
+      <span data-key="weather">Weather</span>
+    </div>
+  </nav>
+
+  <!-- Modal Login -->
+  <div class="modal" id="modal">
+    <div class="box">
+      <h3>Login</h3>
+      <p class="sub">Enter your name to login (mock):</p>
+      <input id="nameInput" style="width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit" placeholder="Your name" />
+      <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
+        <button class="btn ghost" id="modalClose">Cancel</button>
+        <button class="btn" id="modalSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* --- Translations skeleton for 22 Indian languages ---
+       We'll provide translations for main keys for a subset, and placeholders for others.
+       Language codes used here are: en, hi, bn, ta, te, mr, gu, pa, kn, ml, or, as, kok, ma, sd, ne, ur, doi, bho, san, ks, sa
+       (some codes are illustrative; you can replace with exact ISO codes as desired)
+    */
+
+    const LANGS = [
+      {code:'en',name:'English'},
+      {code:'hi',name:'Hindi'},
+      {code:'bn',name:'Bengali'},
+      {code:'ta',name:'Tamil'},
+      {code:'te',name:'Telugu'},
+      {code:'mr',name:'Marathi'},
+      {code:'gu',name:'Gujarati'},
+      {code:'pa',name:'Punjabi'},
+      {code:'kn',name:'Kannada'},
+      {code:'ml',name:'Malayalam'},
+      {code:'or',name:'Odia'},
+      {code:'as',name:'Assamese'},
+      {code:'kok',name:'Konkani'},
+      {code:'mai',name:'Maithili'},
+      {code:'sd',name:'Sindhi'},
+      {code:'ne',name:'Nepali'},
+      {code:'ur',name:'Urdu'},
+      {code:'doi',name:'Dogri'},
+      {code:'bho',name:'Bhojpuri'},
+      {code:'san',name:'Sanskrit'},
+      {code:'ks',name:'Kashmiri'},
+      {code:'sa',name:'Seraiki'}
+    ];
+
+    const TRANSLATIONS = {
+      en: {soil:'Soil Test', profile:'Profile', price:'Price Checker', scan:'Scan Now', weather:'Weather', login:'Login', notifications:'Notifications', guest:'Guest', welcome:'Welcome back', title:'Wave X — Smart Student Helper', desc:'Fast tools: Soil test, Price checker, Scan documents, Weather, Profile tools — all in one mobile-first experience.', scanBtn:'Scan Now', soilBtn:'Start Soil Test', priceBtn:'Price Checker'},
+      hi: {soil:'मृदा परीक्षण', profile:'प्रोफ़ाइल', price:'कीमत जाँच', scan:'अब स्कैन करें', weather:'मौसम', login:'लॉगिन', notifications:'सूचनाएँ', guest:'अतिथि', welcome:'वापसी पर स्वागत है', title:'वेव एक्स — स्मार्ट स्टूडेंट हेल्पर', desc:'त्वरित उपकरण: मृदा परीक्षण, मूल्य जाँच, दस्तावेज़ स्कैन, मौसम, प्रोफ़ाइल टूल्स — सभी मोबाइल-फर्स्ट अनुभव में।'},
+      bn: {soil:'মাটি পরীক্ষণ', profile:'প্রোফাইল', price:'মূল্য পরীক্ষা', scan:'এখন স্ক্যান করুন', weather:'আবহাওয়া', login:'লগইন', notifications:'নোটিফিকেশন', guest:'অতিথি', welcome:'ফিরে স্বাগতম', title:'ওয়েভ এক্স — স্মার্ট স্টুডেন্ট হেল্পার', desc:'দ্রুত সরঞ্জাম: মাটি পরীক্ষা, মূল্য পরীক্ষা, ডকুমেন্ট স্ক্যান, আবহাওয়া, প্রোফাইল টুলস।'},
+      ta: {soil:'மண் பரிசோதனை', profile:'ப்ரோஃபைல்', price:'விலை சரிபார்க்கவும்', scan:'இப்போது ஸ்கேன் செய்யவும்', weather:'வானிலை', login:'உள்நுழைய', notifications:'அறிவிப்புகள்', guest:'விருந்தினர்', welcome:'திரும்ப வருக'},
+      te: {soil:'మట్టిపరీక్ష', profile:'ప్రొఫైల్', price:'ధర పరిక్ష', scan:'ఇప్పుడు స్కాన్ చేయండి', weather:'వాతావరణం', login:'లాగిన్', notifications:'నోటిఫికేషన్స్', guest:'అతిథి', welcome:'తిరిగి స్వాగతం'},
+      mr: {soil:'माती चाचणी', profile:'प्रोफाइल', price:'किंमत तपासा', scan:'आता स्कॅन करा', weather:'हवामान', login:'लॉगिन', notifications:'सूचना', guest:'अतिथि', welcome:'पुन्हा स्वागत'},
+      gu: {soil:'મૃદાપરીક્ષણ', profile:'પ્રોફાઈલ', price:'ભાવ તપાસો', scan:'હવે સ્કેન કરો', weather:'હવામાન', login:'લોગિન', notifications:'સૂचनાઓ', guest:'અતિથિ', welcome:'ફિરથી સ્વાગત'},
+      pa: {soil:'ਮੀਟ ਟੈਸਟ', profile:'ਪ੍ਰੋਫਾਈਲ', price:'ਕੀਮਤ ਚੈੱਕਰ', scan:'ਹੁਣ ਸਕੈਨ ਕਰੋ', weather:'ਮੌਸਮ', login:'ਲੌਗਇਨ', notifications:'ਸੂਚਨਾਵਾਂ', guest:'ਮੇਹਮਾਨ', welcome:'ਵਾਪਸ ਆਉਣ ਤੇ ਸਵਾਗਤ'},
+      // For the remaining languages we'll use English placeholders so you can fill in later
+    };
+
+    // Fill missing languages with English fallbacks
+    LANGS.forEach(l => { if(!TRANSLATIONS[l.code]) TRANSLATIONS[l.code]=TRANSLATIONS['en']; });
+
+    // UI Elements
+    const greetingEl = document.getElementById('greeting');
+    const subGreetingEl = document.getElementById('subGreeting');
+    const userBubble = document.getElementById('userBubble');
+    const loginBtn = document.getElementById('loginBtn');
+    const modal = document.getElementById('modal');
+    const modalClose = document.getElementById('modalClose');
+    const modalSave = document.getElementById('modalSave');
+    const nameInput = document.getElementById('nameInput');
+    const langSelect = document.getElementById('langSelect');
+    const langCodeEl = document.getElementById('langCode');
+    const notifCount = document.getElementById('notifCount');
+    const notifDropdown = document.getElementById('notifDropdown');
+    const bell = document.getElementById('bell');
+
+    // simulate alerts
+    let alerts = [
+      {text:'Soil test result ready', time:'2m'},
+      {text:'Price update: Wheat up 3%', time:'1h'},
+      {text:'New weather alert in your area', time:'3h'}
+    ];
+
+    function updateNotifUI(){
+      if(alerts.length>0){ notifCount.style.display='inline-block'; notifCount.textContent=alerts.length } else notifCount.style.display='none';
+      notifDropdown.innerHTML = '<strong style="display:block;margin-bottom:8px">'+currentTrans('notifications')+'</strong>' + alerts.map(a=> '<div class="alert-item"><div style="font-weight:600">'+a.text+'</div><div class="sub" style="font-size:12px">'+a.time+'</div></div>').join('');
+    }
+
+    bell.addEventListener('click', ()=>{ notifDropdown.classList.toggle('show'); });
+
+    // language switching
+    let currentLang = localStorage.getItem('site_lang') || 'en';
+    function currentTrans(key){ return (TRANSLATIONS[currentLang] && TRANSLATIONS[currentLang][key]) || TRANSLATIONS['en'][key] || key }
+
+    function applyTranslations(){
+      langCodeEl.textContent = currentLang.toUpperCase();
+      document.getElementById('mainTitle').textContent = currentTrans('title');
+      document.getElementById('mainDesc').textContent = currentTrans('desc');
+      document.getElementById('scanNowBtn').textContent = currentTrans('scanBtn');
+      document.getElementById('soilBtn').textContent = currentTrans('soilBtn');
+      document.getElementById('priceBtn').textContent = currentTrans('priceBtn') || currentTrans('price');
+
+      // nav labels
+      document.querySelectorAll('[data-key]').forEach(el=>{ const k=el.getAttribute('data-key'); el.textContent = currentTrans(k) });
+
+      // user bubble
+      const storedName = localStorage.getItem('username');
+      userBubble.textContent = storedName ? storedName : currentTrans('guest');
+
+      updateNotifUI();
+    }
+
+    // populate features grid
+    const features = [
+      {key:'soil',descKey:'Soil testing kit & quick diagnosis', href:'soil-test.html'},
+      {key:'profile',descKey:'View and edit your profile', href:'profile.html'},
+      {key:'price',descKey:'Real-time price checker for crops', href:'price-checker.html'},
+      {key:'scan',descKey:'Scan documents & receipts quickly', href:'scan.html'},
+      {key:'weather',descKey:'Local weather forecast and alerts', href:'weather.html'}
+    ];
+
+    const featuresGrid = document.getElementById('featuresGrid');
+    featuresGrid.innerHTML = features.map(f=>`<div class="feature" data-href="${f.href}"><div><h4 data-ft="${f.key}">${currentTrans(f.key)}</h4><p>${f.descKey}</p></div><div>→</div></div>`).join('');
+
+    // Clicks for features
+    document.querySelectorAll('.feature').forEach(el=>{
+      el.addEventListener('click', ()=>{ const h = el.getAttribute('data-href'); window.location.href = h; });
+    });
+
+    // bottom nav click handlers
+    document.querySelectorAll('.nav-item').forEach(item=>{
+      item.addEventListener('click', ()=>{
+        document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));
+        item.classList.add('active');
+        const target = item.getAttribute('data-target');
+        // open new page
+        window.location.href = target;
+      })
+    });
+
+    // greeting based on time
+    function setGreeting(){
+      const d = new Date();
+      const h = d.getHours();
+      let g='Hello', sub='';
+      if(h>=5 && h<12){ g = (TRANSLATIONS[currentLang] && TRANSLATIONS[currentLang]['welcome']) ? currentTrans('welcome') : 'Good Morning'; sub = 'Have a great day!'; }
+      else if(h>=12 && h<17){ g = 'Good Afternoon'; sub = 'Keep going!'; }
+      else if(h>=17 && h<21){ g = 'Good Evening'; sub = 'Relax and unwind'; }
+      else { g = 'Good Night'; sub = 'See you tomorrow'; }
+      greetingEl.textContent = g;
+      subGreetingEl.textContent = sub;
+    }
+
+    // login modal
+    loginBtn.addEventListener('click', ()=>{ modal.classList.add('show'); });
+    modalClose.addEventListener('click', ()=>{ modal.classList.remove('show'); });
+    modalSave.addEventListener('click', ()=>{
+      const name = nameInput.value.trim();
+      if(name){ localStorage.setItem('username', name); userBubble.textContent = name; modal.classList.remove('show'); }
+    });
+
+    // quick action buttons
+    document.getElementById('scanNowBtn').addEventListener('click', ()=>{ window.location.href='scan.html' });
+    document.getElementById('soilBtn').addEventListener('click', ()=>{ window.location.href='soil-test.html' });
+    document.getElementById('priceBtn').addEventListener('click', ()=>{ window.location.href='price-checker.html' });
+
+    // language chooser (simple popup)
+    langSelect.addEventListener('click', ()=>{
+      const menu = document.createElement('div');
+      menu.style.position='absolute'; menu.style.right='20px'; menu.style.top='72px'; menu.style.background='var(--card)'; menu.style.padding='8px'; menu.style.borderRadius='8px'; menu.style.boxShadow='0 8px 30px rgba(2,6,23,0.6)';
+      menu.innerHTML = LANGS.map(l => `<div style="padding:8px;cursor:pointer;">${l.name} <small style=\"color:var(--muted)\">(${l.code.toUpperCase()})</small></div>`).join('');
+      document.body.appendChild(menu);
+      const items = Array.from(menu.children);
+      items.forEach((it,i)=>{ it.addEventListener('click', ()=>{ currentLang = LANGS[i].code; localStorage.setItem('site_lang', currentLang); applyTranslations(); document.body.removeChild(menu); setGreeting(); }) });
+      // click outside to close
+      setTimeout(()=>{ window.addEventListener('click', function closer(e){ if(!menu.contains(e.target) && e.target !== langSelect){ document.body.removeChild(menu); window.removeEventListener('click', closer); } }, {once:false}) }, 10);
+    });
+
+    // initialize
+    applyTranslations(); setGreeting(); updateNotifUI();
+
+    // refresh greeting every minute
+    setInterval(setGreeting, 60*1000);
+  </script>
+  <!-- baki sara tumhara code jaisa hai waisa hi rahega -->
+</body>
+</html>
